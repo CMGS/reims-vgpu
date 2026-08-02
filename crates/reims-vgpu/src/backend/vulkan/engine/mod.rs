@@ -21,6 +21,7 @@ mod draw_preparation;
 mod draw_validation;
 mod exec;
 mod exec_compute;
+mod spirv_declared;
 mod facade_decline;
 pub mod init_decline;
 mod pools;

@@ -71,6 +71,11 @@ pub struct DeviceFeatures {
     pub sampler_anisotropy: bool,
     pub max_sampler_anisotropy: f32,
     pub shader_int16: bool,
+    /// Metal AIR routinely lowers to 64-bit integer ops, so translated SPIR-V
+    /// declares the `Int64` capability. A device that was never told to enable
+    /// the matching feature compiles it anyway and is then free to do anything:
+    /// NVIDIA copes, lavapipe null-dereferences inside its shader JIT.
+    pub shader_int64: bool,
     pub storage_image_extended_formats: bool,
     pub storage_image_write_without_format: bool,
     /// `B8G8R8A8_UNORM` usable as a storage image with optimal tiling. **Not**
@@ -111,6 +116,7 @@ impl DeviceFeatures {
             .robust_buffer_access(self.robust_buffer_access)
             .sampler_anisotropy(self.sampler_anisotropy)
             .shader_int16(self.shader_int16)
+            .shader_int64(self.shader_int64)
             .shader_storage_image_extended_formats(self.storage_image_extended_formats)
             .shader_storage_image_write_without_format(self.storage_image_write_without_format)
     }
@@ -216,6 +222,7 @@ pub unsafe fn query(
         sampler_anisotropy: supported.sampler_anisotropy == vk::TRUE,
         max_sampler_anisotropy: props.limits.max_sampler_anisotropy.max(1.0),
         shader_int16: supported.shader_int16 == vk::TRUE,
+        shader_int64: supported.shader_int64 == vk::TRUE,
         storage_image_extended_formats: supported.shader_storage_image_extended_formats == vk::TRUE,
         storage_image_write_without_format: supported.shader_storage_image_write_without_format
             == vk::TRUE,
@@ -240,6 +247,7 @@ mod tests {
             sampler_anisotropy: true,
             max_sampler_anisotropy: 16.0,
             shader_int16: true,
+            shader_int64: true,
             storage_image_extended_formats: true,
             storage_image_write_without_format: true,
             bgra8_storage: true,
