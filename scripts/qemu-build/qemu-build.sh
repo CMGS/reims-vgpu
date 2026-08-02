@@ -207,8 +207,12 @@ if [ ! -f "build/build.ninja" ]; then
       ;;
     x86_64)
       echo "[qemu-build] configuring (x86_64-softmmu, no hvf/cocoa) ..."
+      # --enable-gcrypt: the VNC password path (-vnc ...,password=on) needs DES,
+      # which the nettle backend does not provide. Without it the guest reaches
+      # runtime and fails with "Cipher backend does not support DES algorithm".
       ./configure \
         --target-list=x86_64-softmmu \
+        --enable-gcrypt \
         --disable-hvf \
         --disable-cocoa \
         --disable-docs \
