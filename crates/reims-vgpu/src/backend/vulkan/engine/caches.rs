@@ -11,6 +11,7 @@ use std::sync::atomic::Ordering;
 use super::context::DeviceContext;
 use super::counters::EngineCounters;
 use super::digest::Digest128;
+use super::spirv_declared::DeclaredKind;
 use super::pools::{DeferredHandle, ResourcePools};
 use super::types::{
     BlendKey, ColorWriteMask, CullMode, DrawError, PrimitiveTopology, SamplerStateKey,
@@ -332,6 +333,10 @@ pub(crate) struct ObjectCaches {
     samplers: FifoCache<SamplerStateKey, vk::Sampler>,
     /// Lc: compute pipelines (content digest + entry + layout).
     compute_pipelines: FifoCache<ComputePipelineKey, vk::Pipeline>,
+    /// Descriptor slots a module declares. Derived by parsing the SPIR-V, so
+    /// it is memoised on the same content digest the shader cache keys on —
+    /// the draw path asks once per draw and must not pay a parse for it.
+    declared_slots: FifoCache<Digest128, std::sync::Arc<Vec<(u32, DeclaredKind)>>>,
 }
 
 impl ObjectCaches {
@@ -343,6 +348,7 @@ impl ObjectCaches {
             pipelines: FifoCache::new(CAP_DEFAULT),
             samplers: FifoCache::new(CAP_DEFAULT),
             compute_pipelines: FifoCache::new(CAP_DEFAULT),
+            declared_slots: FifoCache::new(CAP_DEFAULT),
         }
     }
 
@@ -377,6 +383,28 @@ impl ObjectCaches {
         self.pipelines.clear();
         self.samplers.clear();
         self.compute_pipelines.clear();
+    }
+
+    /// The image and sampler slots `words` declares, parsed once per module.
+    pub(crate) fn declared_slots(
+        &mut self,
+        words: &[u32],
+    ) -> std::sync::Arc<Vec<(u32, DeclaredKind)>> {
+        let key = Digest128::of_u32_words(words);
+        if let Some(v) = self.declared_slots.get(&key) {
+            return v.clone();
+        }
+        // Set 0 only: the engine binds one set, and a decoration naming
+        // another is not ours to satisfy.
+        let v = std::sync::Arc::new(
+            super::spirv_declared::declared_descriptors(words)
+                .into_iter()
+                .filter(|(set, _, _)| *set == 0)
+                .map(|(_, binding, kind)| (binding, kind))
+                .collect::<Vec<_>>(),
+        );
+        self.declared_slots.insert(key, v.clone());
+        v
     }
 
     pub(crate) unsafe fn get_or_create_shader(
